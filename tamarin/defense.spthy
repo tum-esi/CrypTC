@@ -1,0 +1,61 @@
+theory CrypTC_Protected
+begin
+
+functions: mac/2
+
+rule Install:
+  [ Fr(~k), Fr(~t) ]
+  --[ Install(~k), Slot(~k, ~t) ]->
+  [ !Key(~k), Clock(~k, ~t) ]
+
+rule RevealKey:
+  [ !Key(k) ]
+  --[ Reveal(k) ]->
+  [ Out(k) ]
+
+rule Tick:
+  [ Clock(k, t), Fr(~t2) ]
+  --[ Tick(k, t, ~t2), Slot(k, ~t2) ]->
+  [ Clock(k, ~t2) ]
+
+rule Send:
+  [ Clock(k, t), !Key(k), Fr(~n) ]
+  --[ Commit(k, $m, t), SendSlot(k, t) ]->
+  [ Clock(k, t), Out(<$m, ~n, t, mac(k, <$m, ~n, t>)>) ]
+
+rule Receive:
+  [ Clock(k, t), !Key(k), In(<m, n, t, mac(k, <m, n, t>)>) ]
+  --[ Accept(k, m, t), AcceptSlot(k, t) ]->
+  [ Clock(k, t) ]
+
+restriction one_frame_sent_per_slot:
+  "All k t #i #j. SendSlot(k, t)@i & SendSlot(k, t)@j ==> #i = #j"
+
+restriction one_frame_accepted_per_slot:
+  "All k t #i #j. AcceptSlot(k, t)@i & AcceptSlot(k, t)@j ==> #i = #j"
+
+lemma executable:
+  exists-trace
+  "Ex k m t #i #j. Commit(k, m, t)@j & Accept(k, m, t)@i & #j < #i & not (Ex #l. Reveal(k)@l)"
+
+lemma key_secrecy:
+  "All k #i #j. Install(k)@i & K(k)@j ==> Ex #l. Reveal(k)@l & #l < #j"
+
+lemma authentication:
+  "All k m t #i. Accept(k, m, t)@i ==>
+     (Ex #j. Commit(k, m, t)@j & #j < #i) | (Ex #l. Reveal(k)@l & #l < #i)"
+
+lemma injective_agreement:
+  "All k m t #i. Accept(k, m, t)@i ==>
+     (Ex #j. Commit(k, m, t)@j & #j < #i & not (Ex #i2. Accept(k, m, t)@i2 & not (#i2 = #i)))
+     | (Ex #l. Reveal(k)@l & #l < #i)"
+
+lemma clock_never_returns [use_induction, reuse]:
+  "All k m t t2 #l #i. Tick(k, t, t2)@l & Accept(k, m, t)@i ==> #i < #l"
+
+lemma timeliness:
+  "All k m t #i. Accept(k, m, t)@i ==>
+     (Ex #j. Commit(k, m, t)@j & #j < #i & not (Ex t2 #l. Tick(k, t, t2)@l & #l < #i))
+     | (Ex #l. Reveal(k)@l & #l < #i)"
+
+end

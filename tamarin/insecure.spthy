@@ -1,0 +1,79 @@
+theory CrypTC_Unprotected
+begin
+
+functions:
+  msg/0,
+  mac/2,
+  true/0
+
+rule genSHK:
+  [ Fr(~SHK) ]
+  --[ CreateSHK(~SHK) ]->
+  [ !OwnSHK(~SHK) ]
+
+rule revealSHK:
+  [ !OwnSHK(~SHK) ]
+  --[ Reveal(~SHK) ]->
+  [ Out(~SHK) ]
+
+rule generatePayload:
+  [ Fr(~Rand) ]
+  --[  ]->
+  [ Payload(msg, ~Rand) ]
+
+rule SendProtected:
+  [ Payload(msg, Rand), !OwnSHK(~SHK) ]
+  --[ Commit(msg, Rand) ]->
+  [
+    Out(<msg, Rand>)
+
+  ]
+
+rule ReceiveProtected:
+  [!OwnSHK(~SHK),
+
+    In(<msg, Rand>)
+  ]
+  --[ Running(),
+      Accept(<msg, Rand>)
+     ]->
+  [ ]
+
+lemma maliciousAccept_no_attacker_generated_shk:
+  all-traces
+  "
+    All #i #j s r .
+      Accept(<msg,r>)@i & K(s)@j
+    ==>
+      Ex #n . CreateSHK(s)@n & n < j
+  "
+
+lemma maliciousAccept_no_reveal:
+  all-traces
+  "
+    All #i #j s r .
+      Accept(<msg,r>)@i & K(s)@j
+    ==>
+      Ex #n . Reveal(s)@n & n < j
+  "
+
+lemma forged_message_accepted:
+  exists-trace
+  "
+    Ex r #i .
+      Accept(<msg,r>)@i
+      & not (Ex #j . Commit(msg,r)@j)
+      & not (Ex s #l . Reveal(s)@l)
+  "
+
+lemma authentication:
+  all-traces
+  "
+    All r #i .
+      Accept(<msg,r>)@i
+    ==>
+      (Ex #j . Commit(msg,r)@j & j < i)
+      | (Ex s #l . Reveal(s)@l & l < i)
+  "
+
+end
